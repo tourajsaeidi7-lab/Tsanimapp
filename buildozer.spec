@@ -14,3 +14,4 @@ android.ndk = 25b
 p4a.bootstrap = sdl2
 p4a.branch = master
 android.env_vars = CFLAGS="-Wno-error"
+android.skip_update = True
