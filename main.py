@@ -27,39 +27,39 @@ class TasnimRootLayout(BoxLayout):
         self.robot_running = False
 
         # Title
-        self.add_widget(Label(text="سیستم معاملاتی تسنیم", font_size='22sp', size_hint_y=None, height=50))
+        self.add_widget(Label(text="Tasnim Trading System", font_size='22sp', size_hint_y=None, height=50))
 
         # Status
-        self.status_label = Label(text="وضعیت: متوقف", font_size='16sp', size_hint_y=None, height=40)
+        self.status_label = Label(text="Status: Stopped", font_size='16sp', size_hint_y=None, height=40)
         self.add_widget(self.status_label)
 
         # No Buy Input
-        self.add_widget(Label(text="نمادهای ممنوع خرید (با - جدا کنید):", size_hint_y=None, height=30))
+        self.add_widget(Label(text="No Buy Symbols (hyphen separated):", size_hint_y=None, height=30))
         self.no_buy_input = TextInput(text="", size_hint_y=None, height=40)
         self.add_widget(self.no_buy_input)
 
         # No Sell Input
-        self.add_widget(Label(text="نمادهای ممنوع فروش (با - جدا کنید):", size_hint_y=None, height=30))
+        self.add_widget(Label(text="No Sell Symbols (hyphen separated):", size_hint_y=None, height=30))
         self.no_sell_input = TextInput(text="", size_hint_y=None, height=40)
         self.add_widget(self.no_sell_input)
 
         # Min Holdings Input
-        self.add_widget(Label(text="حداقل نگهداری (نماد-تعداد):", size_hint_y=None, height=30))
+        self.add_widget(Label(text="Min Holdings (Symbol-Count):", size_hint_y=None, height=30))
         self.min_holdings_input = TextInput(text="", size_hint_y=None, height=40)
         self.add_widget(self.min_holdings_input)
 
         # START Button
-        self.start_btn = Button(text="شروع ربات (START)", background_color=(0, 0.7, 0, 1), size_hint_y=None, height=50)
+        self.start_btn = Button(text="START", background_color=(0, 0.7, 0, 1), size_hint_y=None, height=50)
         self.start_btn.bind(on_press=self.start_robot)
         self.add_widget(self.start_btn)
 
         # OPEN EASYTRADER Button
-        self.open_btn = Button(text="باز کردن ایزی تریدر (OPEN)", background_color=(0, 0.4, 0.8, 1), size_hint_y=None, height=50)
+        self.open_btn = Button(text="OPEN EASYTRADER", background_color=(0, 0.4, 0.8, 1), size_hint_y=None, height=50)
         self.open_btn.bind(on_press=self.open_easytrader)
         self.add_widget(self.open_btn)
 
         # STOP Button
-        self.stop_btn = Button(text="توقف ربات (STOP)", background_color=(0.8, 0, 0, 1), size_hint_y=None, height=50)
+        self.stop_btn = Button(text="STOP", background_color=(0.8, 0, 0, 1), size_hint_y=None, height=50)
         self.stop_btn.bind(on_press=self.stop_robot)
         self.add_widget(self.stop_btn)
 
@@ -90,7 +90,7 @@ class TasnimRootLayout(BoxLayout):
                     pass
 
         self.robot_running = True
-        self.status_label.text = f"ربات شروع به کار کرد!\nخرید ممنوع: {no_buy}\nفروش ممنوع: {no_sell}\nحداقل نگهداری: {min_holdings}"
+        self.status_label.text = f"Running...\nNoBuy: {no_buy}\nNoSell: {no_sell}\nHoldings: {min_holdings}"
 
         threading.Thread(target=self._run_bot_loop, daemon=True).start()
 
@@ -100,11 +100,11 @@ class TasnimRootLayout(BoxLayout):
 
     def stop_robot(self, instance):
         self.robot_running = False
-        self.status_label.text = "وضعیت: ربات متوقف شد."
+        self.status_label.text = "Status: Stopped."
 
     def open_easytrader(self, instance):
         if not PYTHON_ANDROID:
-            self.status_label.text = "شبیه‌ساز رایانه: ایزی‌تریدر تنها روی اندروید اجرا می‌شود."
+            self.status_label.text = "PC Simulator: EasyTrader runs on Android only."
             return
 
         try:
@@ -120,11 +120,11 @@ class TasnimRootLayout(BoxLayout):
             if intent:
                 intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 current_activity.startActivity(intent)
-                self.status_label.text = "ایزی‌تریدر با موفقیت فراخوانی شد."
+                self.status_label.text = "EasyTrader launched successfully."
             else:
-                self.status_label.text = "بسته ایزی‌تریدر یافت نشد."
+                self.status_label.text = "EasyTrader package not found."
         except Exception as e:
-            self.status_label.text = f"خطا در باز کردن ایزی‌تریدر: {str(e)}"
+            self.status_label.text = f"Error launching EasyTrader: {str(e)}"
 
 class TasnimApp(App):
     def build(self):
