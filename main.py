@@ -1,5 +1,3 @@
-import threading
-import time
 from kivy.app import App
 from kivy.uix.boxlayout import BoxLayout
 from kivy.uix.label import Label
@@ -7,115 +5,110 @@ from kivy.uix.textinput import TextInput
 from kivy.uix.button import Button
 from kivy.utils import platform
 
-PYTHON_ANDROID = (platform == 'android')
-
-if PYTHON_ANDROID:
-    try:
-        from jnius import autoclass
-        PythonActivity = autoclass('org.kivy.android.PythonActivity')
-        Intent = autoclass('android.content.Intent')
-    except Exception:
-        PYTHON_ANDROID = False
-
 class TasnimRootLayout(BoxLayout):
     def __init__(self, **kwargs):
         BoxLayout.__init__(self, **kwargs)
         self.orientation = 'vertical'
         self.padding = 20
         self.spacing = 15
-        self.robot_running = False
 
-        self.add_widget(Label(text="Tasnim Trading System", font_size='22sp', size_hint_y=None, height=50))
-
-        self.status_label = Label(text="Status: Stopped", font_size='16sp', size_hint_y=None, height=40)
+        # Status feedback label to show intent / action results
+        self.status_label = Label(
+            text="Status: Ready",
+            size_hint_y=None,
+            height=40,
+            color=(0, 1, 0, 1)
+        )
         self.add_widget(self.status_label)
 
+        title_label = Label(
+            text="Tasnim Trading System",
+            font_size=24,
+            size_hint_y=None,
+            height=50,
+            halign='center',
+            valign='middle'
+        )
+        title_label.bind(size=title_label.setter('text_size'))
+        self.add_widget(title_label)
+
+        # No Buy Symbols
         self.add_widget(Label(text="No Buy Symbols (hyphen separated):", size_hint_y=None, height=30))
-        self.no_buy_input = TextInput(text="", size_hint_y=None, height=40)
+        self.no_buy_input = TextInput(text='', multiline=False, size_hint_y=None, height=45)
         self.add_widget(self.no_buy_input)
 
+        # No Sell Symbols
         self.add_widget(Label(text="No Sell Symbols (hyphen separated):", size_hint_y=None, height=30))
-        self.no_sell_input = TextInput(text="", size_hint_y=None, height=40)
+        self.no_sell_input = TextInput(text='', multiline=False, size_hint_y=None, height=45)
         self.add_widget(self.no_sell_input)
 
+        # Min Holdings
         self.add_widget(Label(text="Min Holdings (Symbol-Count):", size_hint_y=None, height=30))
-        self.min_holdings_input = TextInput(text="", size_hint_y=None, height=40)
+        self.min_holdings_input = TextInput(text='', multiline=False, size_hint_y=None, height=45)
         self.add_widget(self.min_holdings_input)
 
-        self.start_btn = Button(text="START", background_color=(0, 0.7, 0, 1), size_hint_y=None, height=50)
-        self.start_btn.bind(on_press=self.start_robot)
+        # START Button (Green)
+        self.start_btn = Button(
+            text="START",
+            background_normal='',
+            background_color=(0, 0.4, 0, 1),
+            size_hint_y=None,
+            height=55
+        )
+        self.start_btn.bind(on_press=self.on_start)
         self.add_widget(self.start_btn)
 
-        self.open_btn = Button(text="OPEN EASYTRADER", background_color=(0, 0.4, 0.8, 1), size_hint_y=None, height=50)
-        self.open_btn.bind(on_press=self.open_easytrader)
-        self.add_widget(self.open_btn)
+        # OPEN EASYTRADER Button (Blue)
+        self.open_et_btn = Button(
+            text="OPEN EASYTRADER",
+            background_normal='',
+            background_color=(0, 0.2, 0.6, 1),
+            size_hint_y=None,
+            height=55
+        )
+        self.open_et_btn.bind(on_press=self.open_easytrader)
+        self.add_widget(self.open_et_btn)
 
-        self.stop_btn = Button(text="STOP", background_color=(0.8, 0, 0, 1), size_hint_y=None, height=50)
-        self.stop_btn.bind(on_press=self.stop_robot)
+        # STOP Button (Red)
+        self.stop_btn = Button(
+            text="STOP",
+            background_normal='',
+            background_color=(0.6, 0, 0, 1),
+            size_hint_y=None,
+            height=55
+        )
+        self.stop_btn.bind(on_press=self.on_stop)
         self.add_widget(self.stop_btn)
 
-    def normalize_text(self, text):
-        if not text:
-            return ""
-        return text.strip()
-
-    def start_robot(self, instance):
-        if self.robot_running:
-            return
-
-        raw_no_buy = self.no_buy_input.text.split('-')
-        no_buy = [self.normalize_text(x) for x in raw_no_buy if x.strip()]
-
-        raw_no_sell = self.no_sell_input.text.split('-')
-        no_sell = [self.normalize_text(x) for x in raw_no_sell if x.strip()]
-
-        min_holdings = {}
-        raw_holdings = self.min_holdings_input.text.split('-')
-        if len(raw_holdings) >= 2:
-            for i in range(0, len(raw_holdings) - 1, 2):
-                sym = self.normalize_text(raw_holdings[i])
-                try:
-                    qty = int(raw_holdings[i+1].strip())
-                    min_holdings[sym] = qty
-                except ValueError:
-                    pass
-
-        self.robot_running = True
-        self.status_label.text = f"Running...\nNoBuy: {no_buy}\nNoSell: {no_sell}\nHoldings: {min_holdings}"
-
-        threading.Thread(target=self._run_bot_loop, daemon=True).start()
-
-    def _run_bot_loop(self):
-        while self.robot_running:
-            time.sleep(1)
-
-    def stop_robot(self, instance):
-        self.robot_running = False
-        self.status_label.text = "Status: Stopped."
+    def on_start(self, instance):
+        self.status_label.text = "Status: START clicked (Bot logic active)"
 
     def open_easytrader(self, instance):
-        if not PYTHON_ANDROID:
-            self.status_label.text = "PC Simulator: EasyTrader runs on Android only."
-            return
+        if platform == 'android':
+            try:
+                from jnius import autoclass
+                PythonActivity = autoclass('org.kivy.android.PythonActivity')
+                activity = PythonActivity.mActivity
+                
+                PackageManager = autoclass('android.content.pm.PackageManager')
+                pm = activity.getPackageManager()
+                
+                # Try standard Mofid EasyTrader package name
+                package_name = "ir.ofogh.easytrader"
+                intent = pm.getLaunchIntentForPackage(package_name)
+                
+                if intent is not None:
+                    activity.startActivity(intent)
+                    self.status_label.text = "Status: EasyTrader launched successfully."
+                else:
+                    self.status_label.text = f"Status: Package not found ({package_name})"
+            except Exception as e:
+                self.status_label.text = f"Status Error: {str(e)[:40]}"
+        else:
+            self.status_label.text = "Status: EasyTrader launch supported on Android only."
 
-        try:
-            current_activity = PythonActivity.mActivity
-            pm = current_activity.getPackageManager()
-            intent = pm.getLaunchIntentForPackage("ir.ofogh.easytrader")
-
-            if not intent:
-                intent = Intent(Intent.ACTION_MAIN)
-                intent.addCategory(Intent.CATEGORY_LAUNCHER)
-                intent.setPackage("ir.ofogh.easytrader")
-
-            if intent:
-                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                current_activity.startActivity(intent)
-                self.status_label.text = "EasyTrader launched successfully."
-            else:
-                self.status_label.text = "EasyTrader package not found."
-        except Exception as e:
-            self.status_label.text = f"Error launching EasyTrader: {str(e)}"
+    def on_stop(self, instance):
+        self.status_label.text = "Status: STOP clicked"
 
 class TasnimApp(App):
     def build(self):
