@@ -19,7 +19,7 @@ if PYTHON_ANDROID:
 
 class TasnimRootLayout(BoxLayout):
     def __init__(self, **kwargs):
-        super(TasnimRootLayout, self).__init__(**kwargs)
+        BoxLayout.__init__(self, **kwargs)
         self.orientation = 'vertical'
         self.padding = 20
         self.spacing = 15
