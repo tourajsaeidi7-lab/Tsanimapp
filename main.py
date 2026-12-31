@@ -109,39 +109,49 @@ def open_easytrader():
         ctx = autoclass("org.kivy.android.PythonActivity").mActivity
         pm = ctx.getPackageManager()
         Intent = autoclass("android.content.Intent")
-        pkgs = ["ir.easytrader.orbis.m.twa", "com.easytrader.app", "ir.tgju.easytrader"]
-        # Add any installed app whose package/label mentions easy/trader/mofid
+        Uri = autoclass("android.net.Uri")
+        PKG = "ir.easytrader.orbis.m.twa"
+        tries = []
+        # Method 1: normal launch intent
         try:
-            for app in pm.getInstalledApplications(0):
-                p = str(app.packageName).lower()
-                l = str(pm.getApplicationLabel(app)).lower()
-                if "easy" in p or "easy" in l or "trader" in p or "mofid" in p:
-                    if str(app.packageName) not in pkgs:
-                        pkgs.append(str(app.packageName))
-        except Exception:
-            pass
-        checked = []
-        for pkg_name in pkgs:
-            checked.append(pkg_name)
-            # Method 1: normal launch intent
-            try:
-                intent = pm.getLaunchIntentForPackage(pkg_name)
-            except Exception:
-                intent = None
+            intent = pm.getLaunchIntentForPackage(PKG)
             if intent:
                 ctx.startActivity(intent)
-                return "OPENED: " + pkg_name
-            # Method 2: MAIN/LAUNCHER intent addressed to this package (bypasses visibility)
+                return "OPENED: " + PKG
+            tries.append("no launch intent")
+        except Exception as e:
+            tries.append("m1: " + str(e)[:40])
+        # Method 2: MAIN/LAUNCHER addressed to the package (explicit, bypasses visibility)
+        try:
+            i2 = Intent(Intent.ACTION_MAIN)
+            i2.addCategory(Intent.CATEGORY_LAUNCHER)
+            i2.setPackage(PKG)
+            i2.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            ctx.startActivity(i2)
+            return "OPENED VIA PACKAGE: " + PKG
+        except Exception as e:
+            tries.append("m2: " + str(e)[:40])
+        # Method 3: known TWA launcher activities (explicit component)
+        for cls in ["com.google.androidbrowserhelper.trusted.LauncherActivity",
+                    "android.support.customtabs.trusted.LauncherActivity"]:
             try:
-                i2 = Intent(Intent.ACTION_MAIN)
-                i2.addCategory(Intent.CATEGORY_LAUNCHER)
-                i2.setPackage(pkg_name)
-                i2.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                ctx.startActivity(i2)
-                return "OPENED VIA LIST: " + pkg_name
-            except Exception:
-                pass
-        return "NOT FOUND. Checked: " + ", ".join(checked)
+                i3 = Intent(Intent.ACTION_MAIN)
+                i3.addCategory(Intent.CATEGORY_LAUNCHER)
+                i3.setClassName(PKG, cls)
+                i3.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                ctx.startActivity(i3)
+                return "OPENED VIA TWA: " + cls.split(".")[-2]
+            except Exception as e:
+                tries.append("m3: " + str(e)[:30])
+        # Method 4 (guaranteed fallback): open EasyTrader website
+        try:
+            i4 = Intent(Intent.ACTION_VIEW, Uri.parse("https://easytrader.ir"))
+            i4.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            ctx.startActivity(i4)
+            return "OPENED WEB: easytrader.ir"
+        except Exception as e:
+            tries.append("m4: " + str(e)[:40])
+        return "FAILED | " + " ; ".join(tries)[:110]
     except Exception as e:
         return "OPEN FAILED: %s" % e
 
@@ -245,7 +255,7 @@ class SettingsScreen(BoxLayout):
                 except Exception: pass
         set_params("min_holdings", {"symbols": mins})
         save(RULES_FILE, self.ui.rules)
-        self.ui.engine = TasnimEngine(self.rules)
+        self.ui.engine = TasnimEngine(self.ui.rules)
         self.ui.show_main()
         self.ui.say("Limits saved. Now press START ROBOT.")
 
