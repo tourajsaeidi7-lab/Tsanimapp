@@ -121,6 +121,23 @@ def open_easytrader():
             tries.append("no launch intent")
         except Exception as e:
             tries.append("m1: " + str(e)[:40])
+        # Method 1.5: discover the real launcher component among installed apps
+        try:
+            li = Intent(Intent.ACTION_MAIN)
+            li.addCategory(Intent.CATEGORY_LAUNCHER)
+            lst = pm.queryIntentActivities(li, 0)
+            for ri in lst:
+                pkg = ri.activityInfo.packageName
+                if pkg == PKG or "easytrader" in pkg.lower() or "orbis" in pkg.lower():
+                    i5 = Intent(Intent.ACTION_MAIN)
+                    i5.addCategory(Intent.CATEGORY_LAUNCHER)
+                    i5.setComponent(ri.activityInfo)
+                    i5.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    ctx.startActivity(i5)
+                    return "OPENED APP: " + pkg
+            tries.append("discover: not found in %s apps" % len(lst))
+        except Exception as e:
+            tries.append("m15: " + str(e)[:40])
         # Method 2: MAIN/LAUNCHER addressed to the package (explicit, bypasses visibility)
         try:
             i2 = Intent(Intent.ACTION_MAIN)
