@@ -23,42 +23,33 @@ class TasnimRootLayout(BoxLayout):
         self.orientation = 'vertical'
         self.padding = 20
         self.spacing = 15
-
         self.robot_running = False
 
-        # Title
         self.add_widget(Label(text="Tasnim Trading System", font_size='22sp', size_hint_y=None, height=50))
 
-        # Status
         self.status_label = Label(text="Status: Stopped", font_size='16sp', size_hint_y=None, height=40)
         self.add_widget(self.status_label)
 
-        # No Buy Input
         self.add_widget(Label(text="No Buy Symbols (hyphen separated):", size_hint_y=None, height=30))
         self.no_buy_input = TextInput(text="", size_hint_y=None, height=40)
         self.add_widget(self.no_buy_input)
 
-        # No Sell Input
         self.add_widget(Label(text="No Sell Symbols (hyphen separated):", size_hint_y=None, height=30))
         self.no_sell_input = TextInput(text="", size_hint_y=None, height=40)
         self.add_widget(self.no_sell_input)
 
-        # Min Holdings Input
         self.add_widget(Label(text="Min Holdings (Symbol-Count):", size_hint_y=None, height=30))
         self.min_holdings_input = TextInput(text="", size_hint_y=None, height=40)
         self.add_widget(self.min_holdings_input)
 
-        # START Button
         self.start_btn = Button(text="START", background_color=(0, 0.7, 0, 1), size_hint_y=None, height=50)
         self.start_btn.bind(on_press=self.start_robot)
         self.add_widget(self.start_btn)
 
-        # OPEN EASYTRADER Button
         self.open_btn = Button(text="OPEN EASYTRADER", background_color=(0, 0.4, 0.8, 1), size_hint_y=None, height=50)
         self.open_btn.bind(on_press=self.open_easytrader)
         self.add_widget(self.open_btn)
 
-        # STOP Button
         self.stop_btn = Button(text="STOP", background_color=(0.8, 0, 0, 1), size_hint_y=None, height=50)
         self.stop_btn.bind(on_press=self.stop_robot)
         self.add_widget(self.stop_btn)
