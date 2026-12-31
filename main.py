@@ -181,21 +181,12 @@ def fa_digits(s):
     return out
 
 class RoundedButton(Button):
-    def __init__(self, bg=(0.1,0.6,0.3,1), **kw):
-        super().__init__(background_normal="", background_down="", border=(0,0,0,0),
-                         font_size=20, bold=True, color=(1,1,1,1), **kw)
+    # NOTE: background_normal="" made buttons render WHITE with invisible text on Android.
+    # Use Kivy's default button texture tinted by background_color instead.
+    def __init__(self, bg=(0.1, 0.6, 0.3, 1), **kw):
+        super().__init__(background_color=bg, border=(0, 0, 0, 0),
+                         font_size=34, bold=True, color=(1, 1, 1, 1), **kw)
         self.bg = bg
-        self._draw(bg)
-        self.bind(size=self._redraw, pos=self._redraw)
-    def _draw(self, col):
-        with self.canvas.before:
-            self._c = Color(*col)
-            self._rr = RoundedRectangle(pos=(self.x+2,self.y+2), size=(max(self.width-4,1),max(self.height-4,1)), radius=[18])
-    def _redraw(self, *a):
-        self._rr.pos = (self.x+2, self.y+2)
-        self._rr.size = (max(self.width-4,1), max(self.height-4,1))
-    def on_press(self): self._c.rgba = (min(self.bg[0]+0.2,1), min(self.bg[1]+0.2,1), min(self.bg[2]+0.2,1), 1)
-    def on_release(self): self._c.rgba = self.bg
 
 from kivy.uix.textinput import TextInput
 from kivy.uix.popup import Popup
@@ -226,10 +217,10 @@ class SettingsScreen(BoxLayout):
         self.add_widget(self.in_min)
         lbl("Example min line:  SHABANDAR-1000")
         lbl("Symbols can be typed in Persian.")
-        b = RoundedButton(bg=(0.10,0.32,0.85,1), text="SAVE LIMITS", size_hint_y=None, height=64)
+        b = RoundedButton(bg=(0.10,0.32,0.85,1), text="SAVE LIMITS", size_hint_y=None, height=128)
         b.bind(on_press=self.do_save)
         self.add_widget(b)
-        b2 = RoundedButton(bg=(0.35,0.35,0.40,1), text="BACK", size_hint_y=None, height=56)
+        b2 = RoundedButton(bg=(0.35,0.35,0.40,1), text="BACK", size_hint_y=None, height=112)
         b2.bind(on_press=lambda x: self.ui.show_main())
         self.add_widget(b2)
     def do_save(self, _):
@@ -274,7 +265,7 @@ class TasnimUI(BoxLayout):
             ("START ROBOT", (0.08,0.55,0.28,1), self.start),
             ("OPEN EASYTRADER", (0.10,0.32,0.85,1), lambda x: self.say(open_easytrader())),
             ("STOP ROBOT", (0.78,0.16,0.16,1), self.stop)]:
-            b = RoundedButton(bg=bg, text=txt, size_hint_y=None, height=76)
+            b = RoundedButton(bg=bg, text=txt, size_hint_y=None, height=152)
             b.bind(on_press=fn)
             self.add_widget(b)
         self.add_widget(self.log)
