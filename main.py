@@ -19,7 +19,7 @@ DEFAULT_RULES = [
     {"id": "no_buy_list", "name": "No-buy symbols list", "enabled": True,
      "params": {"symbols": []}},
     {"id": "min_holdings", "name": "Min portfolio qty per symbol: no sell below", "enabled": True,
-     "params": {"symbols": {}}},  # example: {"SYMBOL": 1000}
+     "params": {"symbols": {}}},
 ]
 
 def load(path, default):
@@ -33,12 +33,11 @@ def save(path, data):
     with open(path, "w", encoding="utf-8") as f:
         json.dump(data, f, ensure_ascii=False, indent=1)
 
-# ===== Rule Engine: add unlimited rules here, core stays untouched =====
 class Rule:
     def __init__(self, cfg):
         self.cfg = cfg
     def check(self, ctx):
-        return None  # subclasses return ("BUY"/"SELL"/"HOLD", qty_pct, reason) or None
+        return None
 
 class ProfitRule(Rule):
     def check(self, ctx):
@@ -87,7 +86,6 @@ class MinHoldingsRule(Rule):
         return None
 
 RULE_CLASSES = {"profit_25": ProfitRule, "daily_limit": DailyLimitRule, "no_sell_list": NoSellListRule, "no_buy_list": NoBuyListRule, "min_holdings": MinHoldingsRule}
-# Future: add Dict entries like "rule_03": MyRule03 here — up to 20+ rules, no core change.
 
 class TasnimEngine:
     def __init__(self, rules_cfg):
@@ -95,7 +93,7 @@ class TasnimEngine:
                       if c.get("enabled") and c["id"] in RULE_CLASSES]
     def decide(self, ctx):
         results = [r.check(ctx) for r in self.rules]
-        for out in results:  # BLOCK rules have absolute priority
+        for out in results:
             if out and out[0] == "BLOCK":
                 return out
         for out in results:
@@ -103,16 +101,9 @@ class TasnimEngine:
                 return out
         return ("HOLD", 0, "no rule triggered")
 
-
-# ===== REAL TASNIM DATA (TSETMC 1405-10-09): [symbol, price_rial, intrinsic_rial, gap_pct] =====
 TASNIM_DATA = [['شبندر', 15250.0, 21058.0, -27.6], ['شتران', 8460.0, 11541.0, -26.7], ['توسن', 26280.0, 30544.0, -14.0], ['وبانک', 36690.0, 42467.0, -13.6], ['شبریز', 86290.0, 98986.0, -12.8], ['شپنا', 17760.0, 18708.0, -5.1], ['شراز', 130500.0, 126035.0, 3.5], ['ونفت', 16290.0, 15474.0, 5.3], ['بترانس', 7110.0, 6611.0, 7.5], ['بوعلی', 96050.0, 86325.0, 11.3], ['وپارس', 2187.0, 1862.0, 17.5], ['فولاد', 6690.0, 5539.0, 20.8], ['وبصادر', 1442.0, 1161.0, 24.2], ['وپاسار', 8330.0, 6227.0, 33.8], ['خراسان', 113580.0, 83323.0, 36.3], ['اسیاتک', 7790.0, 5535.0, 40.7], ['شاراک', 64760.0, 45546.0, 42.2], ['وبملت', 2126.0, 1450.0, 46.6], ['پارس', 6590.0, 4343.0, 51.7], ['فارس', 19440.0, 12726.0, 52.8], ['پارسان', 60500.0, 35822.0, 68.9], ['کچاد', 4940.0, 2912.0, 69.6], ['مبین', 27830.0, 15157.0, 83.6], ['کاوه', 12010.0, 5755.0, 108.7], ['فملی', 34950.0, 16650.0, 109.9], ['نوری', 73960.0, 35041.0, 111.1], ['شسینا', 13280.0, 5670.0, 134.2], ['تاپیکو', 70700.0, 29720.0, 137.9], ['جم', 124500.0, 49654.0, 150.7], ['اروند', 114940.0, 41620.0, 176.2], ['کگل', 6040.0, 2091.0, 188.9], ['فخوز', 6000.0, 2038.0, 194.4], ['وغدیر', 38630.0, 12257.0, 215.2], ['رمپنا', 27510.0, 8709.0, 215.9], ['شستا', 5280.0, 1461.0, 261.5], ['وتجارت', 1398.0, 328.0, 326.4], ['دی', 2309.0, 481.0, 380.4], ['خودرو', 1217.0, 172.0, 609.6]]
 
 def compute_orders(holdings, rules_cfg, buying_power=0, max_per_pct=40.0):
-    # Tasnim decision engine: entry when price <= -10% below intrinsic,
-    # exit at intrinsic (or staged: profit>25% -> sell max 75%).
-    # Proceeds from SELLs are freed first, then BUY budget = cash + sell proceeds.
-    # Allocation maximises expected profit: weight proportional to upside to intrinsic,
-    # capped per symbol, integer lots = floor(allocated / price).
     def params(rid):
         for r in rules_cfg:
             if r["id"] == rid: return r.get("params", {})
@@ -149,18 +140,12 @@ def compute_orders(holdings, rules_cfg, buying_power=0, max_per_pct=40.0):
         tot = sum(c[0] for c in cands) or 1.0
         cap = max_per_pct/100.0
         weights = {}
-        remaining = 1.0
         for upside, sym, price, intrinsic, gap in cands:
-            w = min(cap, upside/tot*1.0)
-            weights[sym] = w
-        # normalise capped weights to available budget (best upside gets filled first)
-        alloc = {}
-        spent = 0.0
+            weights[sym] = min(cap, upside/tot*1.0)
         for upside, sym, price, intrinsic, gap in cands:
             a = budget*weights[sym]
             qty = int(a//price)
             if qty > 0:
-                alloc[sym] = qty; spent += qty*price
                 buys.append((upside, "BUY %s | qty=%d | limit=%d | exitAt=%d | upsideToIntrinsic=%.1f%% | cost=%d" % (sym, qty, price, intrinsic, upside, qty*price)))
         buys.sort(reverse=True)
     sells.sort(reverse=True)
@@ -187,7 +172,6 @@ def open_easytrader():
             intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             ctx.startActivity(intent)
             return "OPENED " + label + ": " + PKG
-        # Method 1: normal launch intent
         try:
             intent = pm.getLaunchIntentForPackage(PKG)
             if intent:
@@ -195,7 +179,6 @@ def open_easytrader():
             tries.append("no launch intent")
         except Exception as e:
             tries.append("m1:" + str(e)[:30])
-        # Method 1.5: scan installed packages (needs QUERY_ALL_PACKAGES)
         try:
             found = False
             for pi in pm.getInstalledPackages(0):
@@ -210,7 +193,6 @@ def open_easytrader():
                 tries.append("scan: easytrader NOT installed")
         except Exception as e:
             tries.append("m15:" + str(e)[:30])
-        # Method 1.6: discover launcher components
         try:
             li = Intent(Intent.ACTION_MAIN)
             li.addCategory(Intent.CATEGORY_LAUNCHER)
@@ -225,7 +207,6 @@ def open_easytrader():
             tries.append("discover: not found")
         except Exception as e:
             tries.append("m16:" + str(e)[:30])
-        # Method 2: MAIN/LAUNCHER addressed to the package
         try:
             i2 = Intent(Intent.ACTION_MAIN)
             i2.addCategory(Intent.CATEGORY_LAUNCHER)
@@ -233,7 +214,6 @@ def open_easytrader():
             return launch(i2, "VIA PACKAGE")
         except Exception as e:
             tries.append("m2:" + str(e)[:30])
-        # Method 3: explicit TWA launcher activities
         for cls in ["com.google.androidbrowserhelper.trusted.LauncherActivity",
                     "org.chromium.webapk.LauncherActivity"]:
             try:
@@ -243,7 +223,6 @@ def open_easytrader():
                 return launch(i3, "VIA TWA")
             except Exception as e:
                 tries.append("m3:" + str(e)[:20])
-        # Method 4 (fallback): website
         try:
             i4 = Intent(Intent.ACTION_VIEW, Uri.parse("https://easytrader.ir"))
             return launch(i4, "WEB")
@@ -255,7 +234,6 @@ def open_easytrader():
 
 from kivy.graphics import RoundedRectangle, Color
 from kivy.uix.widget import Widget
-
 from kivy.core.text import LabelBase
 import os
 _PERSIAN_FONT = ""
@@ -289,8 +267,6 @@ def fa_digits(s):
     return out
 
 class RoundedButton(Button):
-    # NOTE: background_normal="" made buttons render WHITE with invisible text on Android.
-    # Use Kivy's default button texture tinted by background_color instead.
     def __init__(self, bg=(0.1, 0.6, 0.3, 1), **kw):
         super().__init__(background_color=bg, border=(0, 0, 0, 0),
                          font_size=34, bold=True, color=(1, 1, 1, 1), **kw)
@@ -302,46 +278,60 @@ from kivy.uix.scrollview import ScrollView
 
 class SettingsScreen(BoxLayout):
     def __init__(self, ui, **kw):
-        super().__init__(orientation="vertical", padding=16, spacing=10, **kw)
+        super().__init__(orientation="vertical", padding=12, spacing=8, **kw)
         self.ui = ui
+        scroll = ScrollView()
+        col = BoxLayout(orientation="vertical", spacing=10, padding=6, size_hint_y=None)
+        col.bind(minimum_height=col.setter("height"))
+        scroll.add_widget(col)
+        self.add_widget(scroll)
+        FF = fa_font()
         def get_params(rid):
             for r in ui.rules:
                 if r["id"] == rid:
                     return r["params"]
             return {}
-        def lbl(t, h=28):
-            w = Label(text=t, size_hint_y=None, height=h, font_size=15, color=(0.7,0.85,1,1))
-            self.add_widget(w); return w
-        lbl("NO-BUY symbols (separated by -):")
-        self.in_nobuy = TextInput(text=" - ".join(get_params("no_buy_list").get("symbols", [])), multiline=False, size_hint_y=None, height=44, font_size=16, font_name=fa_font())
-        self.add_widget(self.in_nobuy)
-        lbl("NO-SELL symbols (separated by -):")
-        self.in_nosell = TextInput(text=" - ".join(get_params("no_sell_list").get("symbols", [])), multiline=False, size_hint_y=None, height=44, font_size=16, font_name=fa_font())
-        self.add_widget(self.in_nosell)
-        lbl("MIN HOLDINGS - one per line  SYMBOL-qty")
+        def title(t):
+            w = Label(text=t, size_hint_y=None, height=40, font_size=22, bold=True, color=(1,0.85,0.35,1), font_name=FF, halign="right", valign="middle", text_size=(None,40))
+            col.add_widget(w); return w
+        def hint(t):
+            w = Label(text=t, size_hint_y=None, height=30, font_size=15, color=(0.75,0.85,1,1), font_name=FF, halign="right", valign="middle", text_size=(None,30))
+            col.add_widget(w); return w
+        def field(txt, h, hint_text=""):
+            w = TextInput(text=txt, hint_text=hint_text, multiline=(h>60), size_hint_y=None, height=h, font_size=20, font_name=FF, background_color=(1,1,1,1), foreground_color=(0,0,0,1), padding=(12,14,12,14))
+            col.add_widget(w); return w
+        w0 = Label(text="LIMITS - SETUP YOUR RULES", size_hint_y=None, height=44, font_size=24, bold=True, color=(0.4,0.85,1,1))
+        col.add_widget(w0)
+        title("1) symbols you must NEVER BUY")
+        hint("separate with hyphen  -   example: فولاد - فملی")
+        self.in_nobuy = field(" - ".join(get_params("no_buy_list").get("symbols", [])), 72, "Foolad - ...")
+        title("2) symbols you must NEVER SELL")
+        hint("separate with hyphen  -   example: شبندر - شتران")
+        self.in_nosell = field(" - ".join(get_params("no_sell_list").get("symbols", [])), 72, "Shabandar - ...")
+        title("3) MINIMUM qty you must KEEP per symbol")
+        hint("one per line: SYMBOL-qty   example: شبندر-1000")
         mh = get_params("min_holdings").get("symbols", {})
         txt = "\n".join("%s-%s" % (k, v) for k, v in mh.items())
-        self.in_min = TextInput(text=txt, multiline=True, size_hint_y=None, height=110, font_size=16, font_name=fa_font())
-        self.add_widget(self.in_min)
-        lbl("BUYING POWER now (rial) - your cash in EasyTrader:")
+        self.in_min = field(txt, 110, "Shabandar-1000")
+        title("4) YOUR CASH RIGHT NOW (rial)")
+        hint("power in EasyTrader portal, only digits, no comma")
         bp = self.ui.state.get("buying_power", 0)
-        self.in_bp = TextInput(text=str(bp) if bp else "", multiline=False, size_hint_y=None, height=44, font_size=16)
-        self.add_widget(self.in_bp)
-        lbl("MAX % OF BUDGET PER SYMBOL (default 40):")
+        self.in_bp = field(str(bp) if bp else "", 72, "e.g. 100000000")
+        title("5) MAX % OF BUDGET PER SYMBOL")
+        hint("default 40 means max 40% of money in ONE symbol")
         mp = self.ui.state.get("max_per_pct", 40)
-        self.in_mp = TextInput(text=str(mp), multiline=False, size_hint_y=None, height=44, font_size=16)
-        self.add_widget(self.in_mp)
-        lbl("MY HOLDINGS - one per line  SYMBOL-qty-buyprice")
-        self.in_hold = TextInput(text=self.ui.state.get("holdings_text",""), multiline=True, size_hint_y=None, height=80, font_size=16, font_name=fa_font())
-        self.add_widget(self.in_hold)
-        lbl("Example min line:  SHABANDAR-1000")
-        lbl("Symbols can be typed in Persian.")
+        self.in_mp = field(str(mp), 72, "40")
+        title("6) MY CURRENT HOLDINGS")
+        hint("one per line: SYMBOL-qty-buyprice")
+        hint("example: شبندر-5000-14000")
+        self.in_hold = field(self.ui.state.get("holdings_text",""), 120, "Shabandar-5000-14000")
+        hint("buyprice = price you bought at (rial). Persian digits OK.")
         b = RoundedButton(bg=(0.10,0.32,0.85,1), text="SAVE LIMITS", size_hint_y=None, height=128)
         b.bind(on_press=self.do_save)
-        self.add_widget(b)
-        b2 = RoundedButton(bg=(0.35,0.35,0.40,1), text="BACK", size_hint_y=None, height=112)
+        col.add_widget(b)
+        b2 = RoundedButton(bg=(0.35,0.35,0.40,1), text="BACK - no save", size_hint_y=None, height=112)
         b2.bind(on_press=lambda x: self.ui.show_main())
-        self.add_widget(b2)
+        col.add_widget(b2)
     def do_save(self, _):
         def parse_list(s):
             s = s.replace("\u060c", ",")
