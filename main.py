@@ -183,16 +183,34 @@ def open_easytrader():
         Uri = autoclass("android.net.Uri")
         PKG = "ir.easytrader.orbis.m.twa"
         tries = []
+        def launch(intent, label):
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            ctx.startActivity(intent)
+            return "OPENED " + label + ": " + PKG
         # Method 1: normal launch intent
         try:
             intent = pm.getLaunchIntentForPackage(PKG)
             if intent:
-                ctx.startActivity(intent)
-                return "OPENED: " + PKG
+                return launch(intent, "APP")
             tries.append("no launch intent")
         except Exception as e:
-            tries.append("m1: " + str(e)[:40])
-        # Method 1.5: discover the real launcher component among installed apps
+            tries.append("m1:" + str(e)[:30])
+        # Method 1.5: scan installed packages (needs QUERY_ALL_PACKAGES)
+        try:
+            found = False
+            for pi in pm.getInstalledPackages(0):
+                pkg = pi.packageName
+                if pkg == PKG or "easytrader" in pkg.lower() or "orbis" in pkg.lower():
+                    found = True
+                    li = pm.getLaunchIntentForPackage(pkg)
+                    if li:
+                        return launch(li, "APP-SCAN")
+                    tries.append("scan found but no launcher: " + pkg)
+            if not found:
+                tries.append("scan: easytrader NOT installed")
+        except Exception as e:
+            tries.append("m15:" + str(e)[:30])
+        # Method 1.6: discover launcher components
         try:
             li = Intent(Intent.ACTION_MAIN)
             li.addCategory(Intent.CATEGORY_LAUNCHER)
@@ -203,42 +221,34 @@ def open_easytrader():
                     i5 = Intent(Intent.ACTION_MAIN)
                     i5.addCategory(Intent.CATEGORY_LAUNCHER)
                     i5.setComponent(ri.activityInfo)
-                    i5.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                    ctx.startActivity(i5)
-                    return "OPENED APP: " + pkg
-            tries.append("discover: not found in %s apps" % len(lst))
+                    return launch(i5, "APP-DISCOVER")
+            tries.append("discover: not found")
         except Exception as e:
-            tries.append("m15: " + str(e)[:40])
-        # Method 2: MAIN/LAUNCHER addressed to the package (explicit, bypasses visibility)
+            tries.append("m16:" + str(e)[:30])
+        # Method 2: MAIN/LAUNCHER addressed to the package
         try:
             i2 = Intent(Intent.ACTION_MAIN)
             i2.addCategory(Intent.CATEGORY_LAUNCHER)
             i2.setPackage(PKG)
-            i2.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            ctx.startActivity(i2)
-            return "OPENED VIA PACKAGE: " + PKG
+            return launch(i2, "VIA PACKAGE")
         except Exception as e:
-            tries.append("m2: " + str(e)[:40])
-        # Method 3: known TWA launcher activities (explicit component)
+            tries.append("m2:" + str(e)[:30])
+        # Method 3: explicit TWA launcher activities
         for cls in ["com.google.androidbrowserhelper.trusted.LauncherActivity",
-                    "android.support.customtabs.trusted.LauncherActivity"]:
+                    "org.chromium.webapk.LauncherActivity"]:
             try:
                 i3 = Intent(Intent.ACTION_MAIN)
                 i3.addCategory(Intent.CATEGORY_LAUNCHER)
                 i3.setClassName(PKG, cls)
-                i3.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                ctx.startActivity(i3)
-                return "OPENED VIA TWA: " + cls.split(".")[-2]
+                return launch(i3, "VIA TWA")
             except Exception as e:
-                tries.append("m3: " + str(e)[:30])
-        # Method 4 (guaranteed fallback): open EasyTrader website
+                tries.append("m3:" + str(e)[:20])
+        # Method 4 (fallback): website
         try:
             i4 = Intent(Intent.ACTION_VIEW, Uri.parse("https://easytrader.ir"))
-            i4.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            ctx.startActivity(i4)
-            return "OPENED WEB: easytrader.ir"
+            return launch(i4, "WEB")
         except Exception as e:
-            tries.append("m4: " + str(e)[:40])
+            tries.append("m4:" + str(e)[:30])
         return "FAILED | " + " ; ".join(tries)[:110]
     except Exception as e:
         return "OPEN FAILED: %s" % e
@@ -397,8 +407,7 @@ class TasnimUI(BoxLayout):
         self._main_children = list(self.children)
     def show_settings(self):
         self.clear_widgets()
-        for w in reversed(self._main_children):
-            self.add_widget(w)
+        self.add_widget(SettingsScreen(self))
     def show_main(self):
         self.clear_widgets()
         for w in reversed(self._main_children):
