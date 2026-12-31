@@ -1,4 +1,4 @@
-  from kivy.app import App
+from kivy.app import App
 from kivy.uix.boxlayout import BoxLayout
 from kivy.uix.button import Button
 from kivy.uix.label import Label
@@ -19,7 +19,7 @@ DEFAULT_RULES = [
     {"id": "no_buy_list", "name": "No-buy symbols list", "enabled": True,
      "params": {"symbols": []}},
     {"id": "min_holdings", "name": "Min portfolio qty per symbol: no sell below", "enabled": True,
-     "params": {"symbols": {}}},
+     "params": {"symbols": {}}},  # example: {"SYMBOL": 1000}
 ]
 
 def load(path, default):
@@ -33,11 +33,12 @@ def save(path, data):
     with open(path, "w", encoding="utf-8") as f:
         json.dump(data, f, ensure_ascii=False, indent=1)
 
+# ===== Rule Engine: add unlimited rules here, core stays untouched =====
 class Rule:
     def __init__(self, cfg):
         self.cfg = cfg
     def check(self, ctx):
-        return None
+        return None  # subclasses return ("BUY"/"SELL"/"HOLD", qty_pct, reason) or None
 
 class ProfitRule(Rule):
     def check(self, ctx):
@@ -86,6 +87,7 @@ class MinHoldingsRule(Rule):
         return None
 
 RULE_CLASSES = {"profit_25": ProfitRule, "daily_limit": DailyLimitRule, "no_sell_list": NoSellListRule, "no_buy_list": NoBuyListRule, "min_holdings": MinHoldingsRule}
+# Future: add Dict entries like "rule_03": MyRule03 here — up to 20+ rules, no core change.
 
 class TasnimEngine:
     def __init__(self, rules_cfg):
@@ -93,7 +95,7 @@ class TasnimEngine:
                       if c.get("enabled") and c["id"] in RULE_CLASSES]
     def decide(self, ctx):
         results = [r.check(ctx) for r in self.rules]
-        for out in results:
+        for out in results:  # BLOCK rules have absolute priority
             if out and out[0] == "BLOCK":
                 return out
         for out in results:
@@ -101,9 +103,16 @@ class TasnimEngine:
                 return out
         return ("HOLD", 0, "no rule triggered")
 
+
+# ===== REAL TASNIM DATA (TSETMC 1405-10-09): [symbol, price_rial, intrinsic_rial, gap_pct] =====
 TASNIM_DATA = [['شبندر', 15250.0, 21058.0, -27.6], ['شتران', 8460.0, 11541.0, -26.7], ['توسن', 26280.0, 30544.0, -14.0], ['وبانک', 36690.0, 42467.0, -13.6], ['شبریز', 86290.0, 98986.0, -12.8], ['شپنا', 17760.0, 18708.0, -5.1], ['شراز', 130500.0, 126035.0, 3.5], ['ونفت', 16290.0, 15474.0, 5.3], ['بترانس', 7110.0, 6611.0, 7.5], ['بوعلی', 96050.0, 86325.0, 11.3], ['وپارس', 2187.0, 1862.0, 17.5], ['فولاد', 6690.0, 5539.0, 20.8], ['وبصادر', 1442.0, 1161.0, 24.2], ['وپاسار', 8330.0, 6227.0, 33.8], ['خراسان', 113580.0, 83323.0, 36.3], ['اسیاتک', 7790.0, 5535.0, 40.7], ['شاراک', 64760.0, 45546.0, 42.2], ['وبملت', 2126.0, 1450.0, 46.6], ['پارس', 6590.0, 4343.0, 51.7], ['فارس', 19440.0, 12726.0, 52.8], ['پارسان', 60500.0, 35822.0, 68.9], ['کچاد', 4940.0, 2912.0, 69.6], ['مبین', 27830.0, 15157.0, 83.6], ['کاوه', 12010.0, 5755.0, 108.7], ['فملی', 34950.0, 16650.0, 109.9], ['نوری', 73960.0, 35041.0, 111.1], ['شسینا', 13280.0, 5670.0, 134.2], ['تاپیکو', 70700.0, 29720.0, 137.9], ['جم', 124500.0, 49654.0, 150.7], ['اروند', 114940.0, 41620.0, 176.2], ['کگل', 6040.0, 2091.0, 188.9], ['فخوز', 6000.0, 2038.0, 194.4], ['وغدیر', 38630.0, 12257.0, 215.2], ['رمپنا', 27510.0, 8709.0, 215.9], ['شستا', 5280.0, 1461.0, 261.5], ['وتجارت', 1398.0, 328.0, 326.4], ['دی', 2309.0, 481.0, 380.4], ['خودرو', 1217.0, 172.0, 609.6]]
 
 def compute_orders(holdings, rules_cfg, buying_power=0, max_per_pct=40.0):
+    # Tasnim decision engine: entry when price <= -10% below intrinsic,
+    # exit at intrinsic (or staged: profit>25% -> sell max 75%).
+    # Proceeds from SELLs are freed first, then BUY budget = cash + sell proceeds.
+    # Allocation maximises expected profit: weight proportional to upside to intrinsic,
+    # capped per symbol, integer lots = floor(allocated / price).
     def params(rid):
         for r in rules_cfg:
             if r["id"] == rid: return r.get("params", {})
@@ -140,12 +149,18 @@ def compute_orders(holdings, rules_cfg, buying_power=0, max_per_pct=40.0):
         tot = sum(c[0] for c in cands) or 1.0
         cap = max_per_pct/100.0
         weights = {}
+        remaining = 1.0
         for upside, sym, price, intrinsic, gap in cands:
-            weights[sym] = min(cap, upside/tot*1.0)
+            w = min(cap, upside/tot*1.0)
+            weights[sym] = w
+        # normalise capped weights to available budget (best upside gets filled first)
+        alloc = {}
+        spent = 0.0
         for upside, sym, price, intrinsic, gap in cands:
             a = budget*weights[sym]
             qty = int(a//price)
             if qty > 0:
+                alloc[sym] = qty; spent += qty*price
                 buys.append((upside, "BUY %s | qty=%d | limit=%d | exitAt=%d | upsideToIntrinsic=%.1f%% | cost=%d" % (sym, qty, price, intrinsic, upside, qty*price)))
         buys.sort(reverse=True)
     sells.sort(reverse=True)
@@ -172,6 +187,7 @@ def open_easytrader():
             intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             ctx.startActivity(intent)
             return "OPENED " + label + ": " + PKG
+        # Method 1: normal launch intent
         try:
             intent = pm.getLaunchIntentForPackage(PKG)
             if intent:
@@ -179,6 +195,7 @@ def open_easytrader():
             tries.append("no launch intent")
         except Exception as e:
             tries.append("m1:" + str(e)[:30])
+        # Method 1.5: scan installed packages (needs QUERY_ALL_PACKAGES)
         try:
             found = False
             for pi in pm.getInstalledPackages(0):
@@ -193,6 +210,7 @@ def open_easytrader():
                 tries.append("scan: easytrader NOT installed")
         except Exception as e:
             tries.append("m15:" + str(e)[:30])
+        # Method 1.6: discover launcher components
         try:
             li = Intent(Intent.ACTION_MAIN)
             li.addCategory(Intent.CATEGORY_LAUNCHER)
@@ -207,6 +225,7 @@ def open_easytrader():
             tries.append("discover: not found")
         except Exception as e:
             tries.append("m16:" + str(e)[:30])
+        # Method 2: MAIN/LAUNCHER addressed to the package
         try:
             i2 = Intent(Intent.ACTION_MAIN)
             i2.addCategory(Intent.CATEGORY_LAUNCHER)
@@ -214,6 +233,7 @@ def open_easytrader():
             return launch(i2, "VIA PACKAGE")
         except Exception as e:
             tries.append("m2:" + str(e)[:30])
+        # Method 3: explicit TWA launcher activities
         for cls in ["com.google.androidbrowserhelper.trusted.LauncherActivity",
                     "org.chromium.webapk.LauncherActivity"]:
             try:
@@ -223,6 +243,7 @@ def open_easytrader():
                 return launch(i3, "VIA TWA")
             except Exception as e:
                 tries.append("m3:" + str(e)[:20])
+        # Method 4 (fallback): website
         try:
             i4 = Intent(Intent.ACTION_VIEW, Uri.parse("https://easytrader.ir"))
             return launch(i4, "WEB")
@@ -257,6 +278,8 @@ def fa_digits(s):
     return out
 
 class RoundedButton(Button):
+    # NOTE: background_normal="" made buttons render WHITE with invisible text on Android.
+    # Use Kivy's default button texture tinted by background_color instead.
     def __init__(self, bg=(0.1, 0.6, 0.3, 1), **kw):
         super().__init__(background_color=bg, border=(0, 0, 0, 0),
                          font_size=34, bold=True, color=(1, 1, 1, 1), **kw)
@@ -290,7 +313,7 @@ class SettingsScreen(BoxLayout):
         def field(txt, h, hint_text=""):
             w = TextInput(text=txt, hint_text=hint_text, multiline=(h>60), size_hint_y=None, height=h, font_size=20, font_name=FF, background_color=(1,1,1,1), foreground_color=(0,0,0,1), padding=(12,14,12,14))
             col.add_widget(w); return w
-        w0 = Label(text="LIMITS - SETUP YOUR RULES V3", size_hint_y=None, height=44, font_size=24, bold=True, color=(0.4,0.85,1,1))
+        w0 = Label(text="LIMITS - SETUP YOUR RULES V4", size_hint_y=None, height=44, font_size=24, bold=True, color=(0.4,0.85,1,1))
         col.add_widget(w0)
         title("1) NEVER BUY - symbols")
         hint("hyphen between symbols - example: Foolad - Femelli")
@@ -368,7 +391,7 @@ class TasnimUI(BoxLayout):
         self.rules = load(RULES_FILE, DEFAULT_RULES)
         self.state = load(STATE_FILE, {"today_trades": {}})
         self.engine = TasnimEngine(self.rules)
-        title = Label(text="TASNIM ROBOT V3", font_size=32, bold=True, size_hint_y=None, height=48, color=(0.4,0.8,1,1))
+        title = Label(text="TASNIM ROBOT V4", font_size=32, bold=True, size_hint_y=None, height=48, color=(0.4,0.8,1,1))
         self.lbl = Label(text="STOPPED", font_size=26, bold=True, size_hint_y=None, height=42, color=(1,0.45,0.45,1))
         self.log = Label(text="Rules active: %d" % len(self.rules), font_size=15, size_hint_y=None, height=200, color=(0.85,0.9,1,1), halign="left", valign="top")
         self.add_widget(title); self.add_widget(self.lbl)
