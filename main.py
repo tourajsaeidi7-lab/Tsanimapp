@@ -1,4 +1,4 @@
- from kivy.app import App
+  from kivy.app import App
 from kivy.uix.boxlayout import BoxLayout
 from kivy.uix.button import Button
 from kivy.uix.label import Label
@@ -143,7 +143,8 @@ def compute_orders(holdings, rules_cfg, buying_power=0, max_per_pct=40.0):
         for upside, sym, price, intrinsic, gap in cands:
             weights[sym] = min(cap, upside/tot*1.0)
         for upside, sym, price, intrinsic, gap in cands:
-            qty = int((budget*weights[sym])//price)
+            a = budget*weights[sym]
+            qty = int(a//price)
             if qty > 0:
                 buys.append((upside, "BUY %s | qty=%d | limit=%d | exitAt=%d | upsideToIntrinsic=%.1f%% | cost=%d" % (sym, qty, price, intrinsic, upside, qty*price)))
         buys.sort(reverse=True)
@@ -233,17 +234,7 @@ def open_easytrader():
 
 from kivy.graphics import RoundedRectangle, Color
 from kivy.uix.widget import Widget
-from kivy.core.text import LabelBase
-import os
-_PERSIAN_FONT = ""
-for _p in ["/system/fonts/NotoSansArabic-Regular.ttf", "/system/fonts/NotoNaskhArabic-Regular.ttf", "/system/fonts/DroidSansFallback.ttf"]:
-    if os.path.exists(_p):
-        try:
-            LabelBase.register(name="Persian", fn_regular=_p)
-            _PERSIAN_FONT = "Persian"
-            break
-        except Exception:
-            pass
+
 def fa_font():
     return "Roboto"
 
@@ -299,7 +290,7 @@ class SettingsScreen(BoxLayout):
         def field(txt, h, hint_text=""):
             w = TextInput(text=txt, hint_text=hint_text, multiline=(h>60), size_hint_y=None, height=h, font_size=20, font_name=FF, background_color=(1,1,1,1), foreground_color=(0,0,0,1), padding=(12,14,12,14))
             col.add_widget(w); return w
-        w0 = Label(text="LIMITS - SETUP YOUR RULES V2", size_hint_y=None, height=44, font_size=24, bold=True, color=(0.4,0.85,1,1))
+        w0 = Label(text="LIMITS - SETUP YOUR RULES V3", size_hint_y=None, height=44, font_size=24, bold=True, color=(0.4,0.85,1,1))
         col.add_widget(w0)
         title("1) NEVER BUY - symbols")
         hint("hyphen between symbols - example: Foolad - Femelli")
@@ -377,7 +368,7 @@ class TasnimUI(BoxLayout):
         self.rules = load(RULES_FILE, DEFAULT_RULES)
         self.state = load(STATE_FILE, {"today_trades": {}})
         self.engine = TasnimEngine(self.rules)
-        title = Label(text="TASNIM ROBOT V2", font_size=32, bold=True, size_hint_y=None, height=48, color=(0.4,0.8,1,1))
+        title = Label(text="TASNIM ROBOT V3", font_size=32, bold=True, size_hint_y=None, height=48, color=(0.4,0.8,1,1))
         self.lbl = Label(text="STOPPED", font_size=26, bold=True, size_hint_y=None, height=42, color=(1,0.45,0.45,1))
         self.log = Label(text="Rules active: %d" % len(self.rules), font_size=15, size_hint_y=None, height=200, color=(0.85,0.9,1,1), halign="left", valign="top")
         self.add_widget(title); self.add_widget(self.lbl)
