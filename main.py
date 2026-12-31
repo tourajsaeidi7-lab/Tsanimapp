@@ -103,6 +103,77 @@ class TasnimEngine:
                 return out
         return ("HOLD", 0, "no rule triggered")
 
+
+# ===== REAL TASNIM DATA (TSETMC 1405-10-09): [symbol, price_rial, intrinsic_rial, gap_pct] =====
+TASNIM_DATA = [['شبندر', 15250.0, 21058.0, -27.6], ['شتران', 8460.0, 11541.0, -26.7], ['توسن', 26280.0, 30544.0, -14.0], ['وبانک', 36690.0, 42467.0, -13.6], ['شبریز', 86290.0, 98986.0, -12.8], ['شپنا', 17760.0, 18708.0, -5.1], ['شراز', 130500.0, 126035.0, 3.5], ['ونفت', 16290.0, 15474.0, 5.3], ['بترانس', 7110.0, 6611.0, 7.5], ['بوعلی', 96050.0, 86325.0, 11.3], ['وپارس', 2187.0, 1862.0, 17.5], ['فولاد', 6690.0, 5539.0, 20.8], ['وبصادر', 1442.0, 1161.0, 24.2], ['وپاسار', 8330.0, 6227.0, 33.8], ['خراسان', 113580.0, 83323.0, 36.3], ['اسیاتک', 7790.0, 5535.0, 40.7], ['شاراک', 64760.0, 45546.0, 42.2], ['وبملت', 2126.0, 1450.0, 46.6], ['پارس', 6590.0, 4343.0, 51.7], ['فارس', 19440.0, 12726.0, 52.8], ['پارسان', 60500.0, 35822.0, 68.9], ['کچاد', 4940.0, 2912.0, 69.6], ['مبین', 27830.0, 15157.0, 83.6], ['کاوه', 12010.0, 5755.0, 108.7], ['فملی', 34950.0, 16650.0, 109.9], ['نوری', 73960.0, 35041.0, 111.1], ['شسینا', 13280.0, 5670.0, 134.2], ['تاپیکو', 70700.0, 29720.0, 137.9], ['جم', 124500.0, 49654.0, 150.7], ['اروند', 114940.0, 41620.0, 176.2], ['کگل', 6040.0, 2091.0, 188.9], ['فخوز', 6000.0, 2038.0, 194.4], ['وغدیر', 38630.0, 12257.0, 215.2], ['رمپنا', 27510.0, 8709.0, 215.9], ['شستا', 5280.0, 1461.0, 261.5], ['وتجارت', 1398.0, 328.0, 326.4], ['دی', 2309.0, 481.0, 380.4], ['خودرو', 1217.0, 172.0, 609.6]]
+
+def compute_orders(holdings, rules_cfg, buying_power=0, max_per_pct=40.0):
+    # Tasnim decision engine: entry when price <= -10% below intrinsic,
+    # exit at intrinsic (or staged: profit>25% -> sell max 75%).
+    # Proceeds from SELLs are freed first, then BUY budget = cash + sell proceeds.
+    # Allocation maximises expected profit: weight proportional to upside to intrinsic,
+    # capped per symbol, integer lots = floor(allocated / price).
+    def params(rid):
+        for r in rules_cfg:
+            if r["id"] == rid: return r.get("params", {})
+        return {}
+    nobuy = set(params("no_buy_list").get("symbols", []))
+    nosell = set(params("no_sell_list").get("symbols", []))
+    minh = params("min_holdings").get("symbols", {})
+    price_of = {d[0]: d for d in TASNIM_DATA}
+    sells = []
+    freed = 0.0
+    for sym, (qty, buyprice) in holdings.items():
+        if sym not in price_of: continue
+        _, price, intrinsic, gap = price_of[sym]
+        profit = (price-buyprice)/buyprice*100.0 if buyprice else 0.0
+        if gap >= 20.0 and sym not in nosell:
+            sell_qty = qty; note = ""
+            if profit > 25.0:
+                sell_qty = int(qty*0.75); note = "profit=%.1f%%>25:take75%%" % profit
+            keep = minh.get(sym, 0)
+            if qty-sell_qty < keep:
+                sell_qty = max(0, qty-keep); note += " keepMin=%s" % keep
+            if sell_qty > 0:
+                freed += sell_qty*price
+                sells.append((gap, "SELL %s | qty=%d | limit=%d | target(in)=%d | profit=%.1f%% %s" % (sym, sell_qty, price, intrinsic, profit, note)))
+    budget = float(buying_power or 0) + freed
+    cands = []
+    for sym, price, intrinsic, gap in TASNIM_DATA:
+        if gap <= -10.0 and sym not in nobuy:
+            upside = (intrinsic-price)/price*100.0
+            cands.append((upside, sym, price, intrinsic, gap))
+    cands.sort(reverse=True)
+    buys = []
+    if budget > 0 and cands:
+        tot = sum(c[0] for c in cands) or 1.0
+        cap = max_per_pct/100.0
+        weights = {}
+        remaining = 1.0
+        for upside, sym, price, intrinsic, gap in cands:
+            w = min(cap, upside/tot*1.0)
+            weights[sym] = w
+        # normalise capped weights to available budget (best upside gets filled first)
+        alloc = {}
+        spent = 0.0
+        for upside, sym, price, intrinsic, gap in cands:
+            a = budget*weights[sym]
+            qty = int(a//price)
+            if qty > 0:
+                alloc[sym] = qty; spent += qty*price
+                buys.append((upside, "BUY %s | qty=%d | limit=%d | exitAt=%d | upsideToIntrinsic=%.1f%% | cost=%d" % (sym, qty, price, intrinsic, upside, qty*price)))
+        buys.sort(reverse=True)
+    sells.sort(reverse=True)
+    out = ["CASH=%d FREED_BY_SELLS=%d BUY_BUDGET=%d" % (buying_power or 0, freed, budget)]
+    out += [x[1] for x in sells[:6]]
+    out += [x[1] for x in buys[:6]]
+    if not sells and not buys:
+        out.append("NO ORDER: set BUYING POWER and MY HOLDINGS in LIMITS, then SCAN.")
+    return out
+
+def compute_signals(holdings, rules_cfg, buying_power=0, max_per_pct=40.0):
+    return compute_orders(holdings, rules_cfg, buying_power, max_per_pct)
+
 def open_easytrader():
     try:
         from jnius import autoclass
@@ -190,7 +261,7 @@ def fa_font():
     return _PERSIAN_FONT if _PERSIAN_FONT else "Roboto"
 
 def normalize_symbol(s):
-    table = {"ي": "ی", "ك": "ک", "‌": "", "‏": "", "‎": ""}
+    table = {"\u064a": "\u06cc", "\u0643": "\u06a9", "\u200c": "", "\u200f": "", "\u200e": ""}
     for k, v in table.items():
         s = s.replace(k, v)
     return s.strip()
@@ -242,6 +313,17 @@ class SettingsScreen(BoxLayout):
         txt = "\n".join("%s-%s" % (k, v) for k, v in mh.items())
         self.in_min = TextInput(text=txt, multiline=True, size_hint_y=None, height=110, font_size=16, font_name=fa_font())
         self.add_widget(self.in_min)
+        lbl("BUYING POWER now (rial) - your cash in EasyTrader:")
+        bp = self.ui.state.get("buying_power", 0)
+        self.in_bp = TextInput(text=str(bp) if bp else "", multiline=False, size_hint_y=None, height=44, font_size=16)
+        self.add_widget(self.in_bp)
+        lbl("MAX % OF BUDGET PER SYMBOL (default 40):")
+        mp = self.ui.state.get("max_per_pct", 40)
+        self.in_mp = TextInput(text=str(mp), multiline=False, size_hint_y=None, height=44, font_size=16)
+        self.add_widget(self.in_mp)
+        lbl("MY HOLDINGS - one per line  SYMBOL-qty-buyprice")
+        self.in_hold = TextInput(text=self.ui.state.get("holdings_text",""), multiline=True, size_hint_y=None, height=80, font_size=16, font_name=fa_font())
+        self.add_widget(self.in_hold)
         lbl("Example min line:  SHABANDAR-1000")
         lbl("Symbols can be typed in Persian.")
         b = RoundedButton(bg=(0.10,0.32,0.85,1), text="SAVE LIMITS", size_hint_y=None, height=128)
@@ -252,7 +334,7 @@ class SettingsScreen(BoxLayout):
         self.add_widget(b2)
     def do_save(self, _):
         def parse_list(s):
-            s = s.replace("،", ",")
+            s = s.replace("\u060c", ",")
             for ch in [",", " "]:
                 s = s.replace(ch, "-")
             return [normalize_symbol(x) for x in s.split("-") if x.strip()]
@@ -271,6 +353,19 @@ class SettingsScreen(BoxLayout):
                 try: mins[normalize_symbol(k)] = int(fa_digits(v.strip()))
                 except Exception: pass
         set_params("min_holdings", {"symbols": mins})
+        hold = {}
+        for line in self.in_hold.text.splitlines():
+            parts = line.strip().replace(":", "-").split("-")
+            if len(parts) == 3:
+                try: hold[normalize_symbol(parts[0])] = [int(fa_digits(parts[1].strip())), int(fa_digits(parts[2].strip()))]
+                except Exception: pass
+        self.ui.state["holdings"] = hold
+        self.ui.state["holdings_text"] = self.in_hold.text
+        try: self.ui.state["buying_power"] = int(fa_digits(self.in_bp.text.strip() or "0"))
+        except Exception: self.ui.state["buying_power"] = 0
+        try: self.ui.state["max_per_pct"] = float(fa_digits(self.in_mp.text.strip() or "40"))
+        except Exception: self.ui.state["max_per_pct"] = 40.0
+        save(STATE_FILE, self.ui.state)
         save(RULES_FILE, self.ui.rules)
         self.ui.engine = TasnimEngine(self.ui.rules)
         self.ui.show_main()
@@ -285,11 +380,12 @@ class TasnimUI(BoxLayout):
         self.engine = TasnimEngine(self.rules)
         title = Label(text="TASNIM ROBOT", font_size=32, bold=True, size_hint_y=None, height=48, color=(0.4,0.8,1,1))
         self.lbl = Label(text="STOPPED", font_size=26, bold=True, size_hint_y=None, height=42, color=(1,0.45,0.45,1))
-        self.log = Label(text="Rules active: %d" % len(self.rules), font_size=16, size_hint_y=None, height=34, color=(0.85,0.9,1,1))
+        self.log = Label(text="Rules active: %d" % len(self.rules), font_size=15, size_hint_y=None, height=200, color=(0.85,0.9,1,1), halign="left", valign="top")
         self.add_widget(title); self.add_widget(self.lbl)
         for txt, bg, fn in [
             ("LIMITS (setup before start)", (0.45,0.30,0.75,1), lambda x: self.show_settings()),
             ("START ROBOT", (0.08,0.55,0.28,1), self.start),
+            ("SCAN TASNIM SIGNALS", (0.85,0.55,0.10,1), lambda x: self.scan()),
             ("OPEN EASYTRADER", (0.10,0.32,0.85,1), lambda x: self.say(open_easytrader())),
             ("STOP ROBOT", (0.78,0.16,0.16,1), self.stop)]:
             b = RoundedButton(bg=bg, text=txt, size_hint_y=None, height=152)
@@ -301,11 +397,15 @@ class TasnimUI(BoxLayout):
         self._main_children = list(self.children)
     def show_settings(self):
         self.clear_widgets()
-        self.add_widget(SettingsScreen(self))
+        for w in reversed(self._main_children):
+            self.add_widget(w)
     def show_main(self):
         self.clear_widgets()
         for w in reversed(self._main_children):
             self.add_widget(w)
+    def scan(self):
+        sigs = compute_orders(self.state.get("holdings", {}), self.rules, self.state.get("buying_power", 0), self.state.get("max_per_pct", 40.0))
+        self.say("TASNIM ORDERS (1405-10-09):\n" + "\n".join(sigs))
     def say(self, msg):
         self.log.text = msg
         self.log.font_size = 15 if len(msg) > 45 else 17
@@ -313,7 +413,8 @@ class TasnimUI(BoxLayout):
         self.running = True
         self.lbl.text = "ACTIVE"
         self.lbl.color = (0.35,1,0.5,1)
-        self.say(open_easytrader())
+        self.scan()
+        self.say(self.log.text + "\n" + open_easytrader())
     def stop(self, _):
         self.running = False
         self.lbl.text = "STOPPED"
