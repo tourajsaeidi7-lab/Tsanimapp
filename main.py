@@ -27,12 +27,11 @@ def save(path, data):
     with open(path, "w", encoding="utf-8") as f:
         json.dump(data, f, ensure_ascii=False, indent=1)
 
-# ===== Rule Engine: add unlimited rules here, core stays untouched =====
 class Rule:
     def __init__(self, cfg):
         self.cfg = cfg
     def check(self, ctx):
-        return None  # subclasses return ("BUY"/"SELL"/"HOLD", qty_pct, reason) or None
+        return None
 
 class ProfitRule(Rule):
     def check(self, ctx):
@@ -54,7 +53,6 @@ class DailyLimitRule(Rule):
         return None
 
 RULE_CLASSES = {"profit_25": ProfitRule, "daily_limit": DailyLimitRule}
-# Future: add Dict entries like "rule_03": MyRule03 here — up to 20+ rules, no core change.
 
 class TasnimEngine:
     def __init__(self, rules_cfg):
@@ -70,15 +68,25 @@ class TasnimEngine:
 def open_easytrader():
     try:
         from jnius import autoclass
-        intent = autoclass("android.content.Intent")
         ctx = autoclass("org.kivy.android.PythonActivity").mActivity
-        pkg = ctx.getPackageManager().getLaunchIntentForPackage("ir.easytrader.orbis.m.twa")
-        if pkg:
-            ctx.startActivity(pkg)
-            return "EasyTrader opened"
-        return "EasyTrader not found on this phone"
+        pm = ctx.getPackageManager()
+        for pkg_name in ["ir.easytrader.orbis.m.twa", "com.easytrader.app", "ir.tgju.easytrader"]:
+            intent = pm.getLaunchIntentForPackage(pkg_name)
+            if intent:
+                ctx.startActivity(intent)
+                return "OPENED: " + pkg_name
+        apps = pm.getInstalledApplications(0)
+        for app in apps:
+            label = str(pm.getApplicationLabel(app)).lower()
+            pkg_name = str(app.packageName).lower()
+            if "easytrader" in pkg_name or "easytrader" in label or "easy trader" in label:
+                intent = pm.getLaunchIntentForPackage(app.packageName)
+                if intent:
+                    ctx.startActivity(intent)
+                    return "OPENED: " + str(app.packageName)
+        return "NOT FOUND - list checked"
     except Exception as e:
-        return "Open failed: %s" % e
+        return "OPEN FAILED: %s" % e
 
 class TasnimUI(BoxLayout):
     def __init__(self, **kw):
@@ -87,12 +95,12 @@ class TasnimUI(BoxLayout):
         self.rules = load(RULES_FILE, DEFAULT_RULES)
         self.state = load(STATE_FILE, {"today_trades": {}})
         self.engine = TasnimEngine(self.rules)
-        self.lbl = Label(text="ربات تسنیم\nSTOPPED", font_size=24, halign="center")
-        self.log = Label(text="Rules: %d active" % len(self.rules), font_size=15)
+        self.lbl = Label(text="TASNIM ROBOT\nSTOPPED", font_size=24, halign="center")
+        self.log = Label(text="Rules: %d active" % len(self.rules), font_size=18)
         for txt, bg, fn in [
-            ("▶ شروع ربات START", (0.1, 0.6, 0.3, 1), self.start),
-            ("📱 باز کردن ایزی‌تریدر", (0.15, 0.35, 0.9, 1), lambda x: self.say(open_easytrader())),
-            ("⏹ خاتمه STOP", (0.85, 0.2, 0.2, 1), self.stop)]:
+            ("START + OPEN EASYTRADER", (0.1, 0.6, 0.3, 1), self.start),
+            ("OPEN EASYTRADER ONLY", (0.15, 0.35, 0.9, 1), lambda x: self.say(open_easytrader())),
+            ("STOP", (0.85, 0.2, 0.2, 1), self.stop)]:
             b = Button(text=txt, font_size=20, background_color=bg)
             b.bind(on_press=fn)
             self.add_widget(b)
@@ -102,11 +110,11 @@ class TasnimUI(BoxLayout):
         self.log.text = msg
     def start(self, _):
         self.running = True
-        self.lbl.text = "ربات تسنیم\n🟢 ACTIVE"
-        self.say("Engine ready: " + ", ".join(r.cfg["name"] for r in self.engine.rules))
+        self.lbl.text = "TASNIM ROBOT\nACTIVE"
+        self.say(open_easytrader())
     def stop(self, _):
         self.running = False
-        self.lbl.text = "ربات تسنیم\n🔴 STOPPED"
+        self.lbl.text = "TASNIM ROBOT\nSTOPPED"
         self.say("Stopped safely. EasyTrader untouched.")
 
 class TasnimApp(App):
