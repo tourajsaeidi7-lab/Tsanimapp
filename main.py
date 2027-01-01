@@ -239,6 +239,7 @@ def open_easytrader():
             try:
                 i3 = Intent(Intent.ACTION_MAIN)
                 i3.addCategory(Intent.CATEGORY_LAUNCHER)
+                i3.addCategory(Intent.CATEGORY_LAUNCHER)
                 i3.setClassName(PKG, cls)
                 return launch(i3, "VIA TWA")
             except Exception as e:
@@ -305,44 +306,44 @@ class SettingsScreen(BoxLayout):
                     return r["params"]
             return {}
         def title(t):
-            w = Label(text=t, size_hint_y=None, height=40, font_size=22, bold=True, color=(1,0.85,0.35,1), font_name=FF, halign="right", valign="middle", text_size=(None,40))
+            w = Label(text=t, size_hint_y=None, height=54, font_size=30, bold=True, color=(1,0.85,0.35,1), font_name=FF, halign="right", valign="middle", text_size=(None,54))
             col.add_widget(w); return w
         def hint(t):
-            w = Label(text=t, size_hint_y=None, height=30, font_size=15, color=(0.75,0.85,1,1), font_name=FF, halign="right", valign="middle", text_size=(None,30))
+            w = Label(text=t, size_hint_y=None, height=40, font_size=21, color=(0.75,0.85,1,1), font_name=FF, halign="right", valign="middle", text_size=(None,40))
             col.add_widget(w); return w
         def field(txt, h, hint_text=""):
-            w = TextInput(text=txt, hint_text=hint_text, multiline=(h>60), size_hint_y=None, height=h, font_size=20, font_name=FF, background_color=(1,1,1,1), foreground_color=(0,0,0,1), padding=(12,14,12,14))
+            w = TextInput(text=txt, hint_text=hint_text, multiline=(h>60), size_hint_y=None, height=h, font_size=26, font_name=FF, background_color=(1,1,1,1), foreground_color=(0,0,0,1), padding=(16,18,16,18))
             col.add_widget(w); return w
-        w0 = Label(text="LIMITS - SETUP YOUR RULES V4", size_hint_y=None, height=44, font_size=24, bold=True, color=(0.4,0.85,1,1))
+        w0 = Label(text="LIMITS - SETUP YOUR RULES V5", size_hint_y=None, height=58, font_size=30, bold=True, color=(0.4,0.85,1,1))
         col.add_widget(w0)
         title("1) NEVER BUY - symbols")
         hint("hyphen between symbols - example: Foolad - Femelli")
-        self.in_nobuy = field(" - ".join(get_params("no_buy_list").get("symbols", [])), 72, "Symbol1 - Symbol2")
+        self.in_nobuy = field(" - ".join(get_params("no_buy_list").get("symbols", [])), 96, "Symbol1 - Symbol2")
         title("2) NEVER SELL - symbols")
         hint("hyphen between symbols - example: Shabandar - Shetran")
-        self.in_nosell = field(" - ".join(get_params("no_sell_list").get("symbols", [])), 72, "Symbol1 - Symbol2")
+        self.in_nosell = field(" - ".join(get_params("no_sell_list").get("symbols", [])), 96, "Symbol1 - Symbol2")
         title("3) MINIMUM qty to KEEP")
         hint("one per line: SYMBOL-qty - example: Shabandar-1000")
         mh = get_params("min_holdings").get("symbols", {})
         txt = "\n".join("%s-%s" % (k, v) for k, v in mh.items())
-        self.in_min = field(txt, 110, "Shabandar-1000")
+        self.in_min = field(txt, 140, "Shabandar-1000")
         title("4) CASH NOW (rial)")
         hint("your buying power in EasyTrader - digits only")
         bp = self.ui.state.get("buying_power", 0)
-        self.in_bp = field(str(bp) if bp else "", 72, "e.g. 100000000")
+        self.in_bp = field(str(bp) if bp else "", 96, "e.g. 100000000")
         title("5) MAX % PER SYMBOL")
         hint("default 40 = max 40% in ONE symbol")
         mp = self.ui.state.get("max_per_pct", 40)
-        self.in_mp = field(str(mp), 72, "40")
+        self.in_mp = field(str(mp), 96, "40")
         title("6) MY HOLDINGS")
         hint("one per line: SYMBOL-qty-buyprice (rial)")
         hint("example: Shabandar-5000-14000")
-        self.in_hold = field(self.ui.state.get("holdings_text",""), 120, "Shabandar-5000-14000")
+        self.in_hold = field(self.ui.state.get("holdings_text",""), 150, "Shabandar-5000-14000")
         hint("type symbols in Persian keyboard - digits OK")
-        b = RoundedButton(bg=(0.10,0.32,0.85,1), text="SAVE LIMITS", size_hint_y=None, height=128)
+        b = RoundedButton(bg=(0.10,0.32,0.85,1), text="SAVE LIMITS", size_hint_y=None, height=140)
         b.bind(on_press=self.do_save)
         col.add_widget(b)
-        b2 = RoundedButton(bg=(0.35,0.35,0.40,1), text="BACK - no save", size_hint_y=None, height=112)
+        b2 = RoundedButton(bg=(0.35,0.35,0.40,1), text="BACK - no save", size_hint_y=None, height=120)
         b2.bind(on_press=lambda x: self.ui.show_main())
         col.add_widget(b2)
     def do_save(self, _):
@@ -391,20 +392,20 @@ class TasnimUI(BoxLayout):
         self.rules = load(RULES_FILE, DEFAULT_RULES)
         self.state = load(STATE_FILE, {"today_trades": {}})
         self.engine = TasnimEngine(self.rules)
-        title = Label(text="TASNIM ROBOT V4", font_size=32, bold=True, size_hint_y=None, height=48, color=(0.4,0.8,1,1))
+        title = Label(text="TASNIM ROBOT V5", font_size=32, bold=True, size_hint_y=None, height=48, color=(0.4,0.8,1,1))
         self.lbl = Label(text="STOPPED", font_size=26, bold=True, size_hint_y=None, height=42, color=(1,0.45,0.45,1))
-        self.log = Label(text="Rules active: %d" % len(self.rules), font_size=15, size_hint_y=None, height=200, color=(0.85,0.9,1,1), halign="left", valign="top")
+        self.log = Label(text="Rules active: %d" % len(self.rules), font_size=15, size_hint_y=None, height=260, color=(0.85,0.9,1,1), halign="left", valign="top")
         self.add_widget(title); self.add_widget(self.lbl)
+        self.add_widget(self.log)
         for txt, bg, fn in [
             ("LIMITS (setup before start)", (0.45,0.30,0.75,1), lambda x: self.show_settings()),
             ("START ROBOT", (0.08,0.55,0.28,1), self.start),
             ("SCAN TASNIM SIGNALS", (0.85,0.55,0.10,1), lambda x: self.scan()),
             ("OPEN EASYTRADER", (0.10,0.32,0.85,1), lambda x: self.say(open_easytrader())),
             ("STOP ROBOT", (0.78,0.16,0.16,1), self.stop)]:
-            b = RoundedButton(bg=bg, text=txt, size_hint_y=None, height=152)
+            b = RoundedButton(bg=bg, text=txt, size_hint_y=None, height=76)
             b.bind(on_press=fn)
             self.add_widget(b)
-        self.add_widget(self.log)
         foot = Label(text="No-Buy / No-Sell lists  |  Min holdings: block sell below limit", font_size=13, size_hint_y=None, height=30, color=(0.6,0.7,0.85,1))
         self.add_widget(foot)
         self._main_children = list(self.children)
@@ -415,9 +416,13 @@ class TasnimUI(BoxLayout):
         self.clear_widgets()
         for w in reversed(self._main_children):
             self.add_widget(w)
-    def scan(self):
-        sigs = compute_orders(self.state.get("holdings", {}), self.rules, self.state.get("buying_power", 0), self.state.get("max_per_pct", 40.0))
-        self.say("TASNIM ORDERS (1405-10-09):\n" + "\n".join(sigs))
+    def scan(self, *_a):
+        try:
+            self.say("SCANNING...")
+            sigs = compute_orders(self.state.get("holdings", {}), self.rules, self.state.get("buying_power", 0), self.state.get("max_per_pct", 40.0))
+            self.say("TASNIM ORDERS (1405-10-09):\n" + "\n".join(str(x) for x in sigs))
+        except Exception as e:
+            self.say("SCAN ERROR: %r" % (e,))
     def say(self, msg):
         self.log.text = msg
         self.log.font_size = 15 if len(msg) > 45 else 17
@@ -426,7 +431,10 @@ class TasnimUI(BoxLayout):
         self.lbl.text = "ACTIVE"
         self.lbl.color = (0.35,1,0.5,1)
         self.scan()
-        self.say(self.log.text + "\n" + open_easytrader())
+        try:
+            self.say(self.log.text + "\n" + open_easytrader())
+        except Exception as e:
+            self.say(self.log.text + "\nEASYTRADER ERROR: %r" % (e,))
     def stop(self, _):
         self.running = False
         self.lbl.text = "STOPPED"
