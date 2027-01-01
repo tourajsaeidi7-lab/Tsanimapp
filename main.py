@@ -168,7 +168,11 @@ def compute_orders(holdings, rules_cfg, buying_power=0, max_per_pct=40.0):
     out += [x[1] for x in sells[:6]]
     out += [x[1] for x in buys[:6]]
     if not sells and not buys:
-        out.append("NO ORDER: set BUYING POWER and MY HOLDINGS in LIMITS, then SCAN.")
+        out.append("SET BUYING POWER + HOLDINGS IN LIMITS")
+        watch = [(d[3], d[0], d[1], d[2]) for d in TASNIM_DATA if d[3] <= -10.0]
+        watch.sort()
+        for g, sym, price, intrinsic in watch[:6]:
+            out.append("WATCH BUY %s gap=%.1f%% price=%d intrinsic=%d" % (sym, g, price, intrinsic))
     return out
 
 def compute_signals(holdings, rules_cfg, buying_power=0, max_per_pct=40.0):
@@ -238,7 +242,6 @@ def open_easytrader():
                     "org.chromium.webapk.LauncherActivity"]:
             try:
                 i3 = Intent(Intent.ACTION_MAIN)
-                i3.addCategory(Intent.CATEGORY_LAUNCHER)
                 i3.addCategory(Intent.CATEGORY_LAUNCHER)
                 i3.setClassName(PKG, cls)
                 return launch(i3, "VIA TWA")
@@ -314,7 +317,7 @@ class SettingsScreen(BoxLayout):
         def field(txt, h, hint_text=""):
             w = TextInput(text=txt, hint_text=hint_text, multiline=(h>60), size_hint_y=None, height=h, font_size=26, font_name=FF, background_color=(1,1,1,1), foreground_color=(0,0,0,1), padding=(16,18,16,18))
             col.add_widget(w); return w
-        w0 = Label(text="LIMITS - SETUP YOUR RULES V5", size_hint_y=None, height=58, font_size=30, bold=True, color=(0.4,0.85,1,1))
+        w0 = Label(text="LIMITS - SETUP YOUR RULES V7", size_hint_y=None, height=58, font_size=30, bold=True, color=(0.4,0.85,1,1))
         col.add_widget(w0)
         title("1) NEVER BUY - symbols")
         hint("hyphen between symbols - example: Foolad - Femelli")
@@ -387,66 +390,16 @@ class SettingsScreen(BoxLayout):
 
 class TasnimUI(BoxLayout):
     def __init__(self, **kw):
-        super().__init__(orientation="vertical", padding=20, spacing=16, **kw)
+        super().__init__(orientation="vertical", **kw)
         self.running = False
         self.rules = load(RULES_FILE, DEFAULT_RULES)
         self.state = load(STATE_FILE, {"today_trades": {}})
         self.engine = TasnimEngine(self.rules)
-        title = Label(text="TASNIM ROBOT V5", font_size=32, bold=True, size_hint_y=None, height=48, color=(0.4,0.8,1,1))
-        self.lbl = Label(text="STOPPED", font_size=26, bold=True, size_hint_y=None, height=42, color=(1,0.45,0.45,1))
-        self.log = Label(text="Rules active: %d" % len(self.rules), font_size=15, size_hint_y=None, height=260, color=(0.85,0.9,1,1), halign="left", valign="top")
-        self.add_widget(title); self.add_widget(self.lbl)
-        self.add_widget(self.log)
-        for txt, bg, fn in [
-            ("LIMITS (setup before start)", (0.45,0.30,0.75,1), lambda x: self.show_settings()),
-            ("START ROBOT", (0.08,0.55,0.28,1), self.start),
-            ("SCAN TASNIM SIGNALS", (0.85,0.55,0.10,1), lambda x: self.scan()),
-            ("OPEN EASYTRADER", (0.10,0.32,0.85,1), lambda x: self.say(open_easytrader())),
-            ("STOP ROBOT", (0.78,0.16,0.16,1), self.stop)]:
-            b = RoundedButton(bg=bg, text=txt, size_hint_y=None, height=76)
-            b.bind(on_press=fn)
-            self.add_widget(b)
-        foot = Label(text="No-Buy / No-Sell lists  |  Min holdings: block sell below limit", font_size=13, size_hint_y=None, height=30, color=(0.6,0.7,0.85,1))
-        self.add_widget(foot)
-        self._main_children = list(self.children)
-    def show_settings(self):
-        self.clear_widgets()
-        self.add_widget(SettingsScreen(self))
-    def show_main(self):
-        self.clear_widgets()
-        for w in reversed(self._main_children):
-            self.add_widget(w)
-    def scan(self, *_a):
-        try:
-            self.say("SCANNING...")
-            sigs = compute_orders(self.state.get("holdings", {}), self.rules, self.state.get("buying_power", 0), self.state.get("max_per_pct", 40.0))
-            self.say("TASNIM ORDERS (1405-10-09):\n" + "\n".join(str(x) for x in sigs))
-        except Exception as e:
-            self.say("SCAN ERROR: %r" % (e,))
-    def say(self, msg):
-        self.log.text = msg
-        self.log.font_size = 15 if len(msg) > 45 else 17
-    def start(self, _):
-        self.running = True
-        self.lbl.text = "ACTIVE"
-        self.lbl.color = (0.35,1,0.5,1)
-        self.scan()
-        try:
-            self.say(self.log.text + "\n" + open_easytrader())
-        except Exception as e:
-            self.say(self.log.text + "\nEASYTRADER ERROR: %r" % (e,))
-    def stop(self, _):
-        self.running = False
-        self.lbl.text = "STOPPED"
-        self.lbl.color = (1,0.45,0.45,1)
-        self.say("Stopped. EasyTrader left open.")
-
-class TasnimApp(App):
-    def build(self):
-        Window.clearcolor = (0.04, 0.07, 0.13, 1)
-        if not os.path.exists(RULES_FILE):
-            save(RULES_FILE, DEFAULT_RULES)
-        return TasnimUI()
-
-if __name__ == "__main__":
-    TasnimApp().run()
+        scroll = ScrollView()
+        self._main_scroll = scroll
+        col = BoxLayout(orientation="vertical", padding=16, spacing=14, size_hint_y=None)
+        col.bind(minimum_height=col.setter("height"))
+        scroll.add_widget(col)
+        self.add_widget(scroll)
+        self._col = col
+        title = Label(text="TASNIM ROBOT V7 FINAL", font_size=34, bold=True, size_hint_y=None, height=56, 
